@@ -53,6 +53,10 @@ void Bitmap64RdbSave(RedisModuleIO* rdb, void* value) {
   Bitmap64* bitmap = value;
   size_t serialized_max_size = roaring64_bitmap_portable_size_in_bytes(bitmap);
   char* serialized_bitmap = rm_malloc(serialized_max_size);
+  if (serialized_bitmap == NULL) {
+    RedisModule_LogIOError(rdb, "warning", "Failed to allocate memory for bitmap64 serialization");
+    return;
+  }
   size_t serialized_size = roaring64_bitmap_portable_serialize(bitmap, serialized_bitmap);
   RedisModule_SaveStringBuffer(rdb, serialized_bitmap, serialized_size);
   rm_free(serialized_bitmap);
@@ -65,8 +69,19 @@ void* Bitmap64RdbLoad(RedisModuleIO* rdb, int encver) {
   }
   size_t size;
   char* serialized_bitmap = RedisModule_LoadStringBuffer(rdb, &size);
+  if (serialized_bitmap == NULL || size == 0) {
+    RedisModule_LogIOError(rdb, "warning", "Failed to load bitmap64 data from RDB");
+    if (serialized_bitmap != NULL) {
+      rm_free(serialized_bitmap);
+    }
+    return NULL;
+  }
   Bitmap64* bitmap = roaring64_bitmap_portable_deserialize_safe(serialized_bitmap, size);
   rm_free(serialized_bitmap);
+  if (bitmap == NULL) {
+    RedisModule_LogIOError(rdb, "warning", "Failed to deserialize bitmap64 data");
+    return NULL;
+  }
   return bitmap;
 }
 
